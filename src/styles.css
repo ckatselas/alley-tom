@@ -61,22 +61,28 @@ body {
 }
 .pad:active { background: #ff55ff; color: #000; }
 .dpad .up { grid-column: 2; grid-row: 1; }
-.pad.util {
-  border-color: #55ffff;
+.controls.right { flex-direction: column; gap: 14px; }
+.utils { display: flex; gap: 10px; }
+.util {
+  background: #000;
   color: #55ffff;
-  font-size: calc(var(--pad) * 0.3);
+  border: 2px solid #55ffff;
+  border-radius: 8px;
+  font: bold 13px 'Courier New', monospace;
+  min-width: 52px;
+  height: 30px;
+  padding: 0 6px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  line-height: 1.1;
-  border-radius: 12px;
-  transform: scale(0.8);
+  gap: 4px;
+  touch-action: none;
+  cursor: pointer;
+  opacity: 0.8;
 }
-.pad.util small { font-size: calc(var(--pad) * 0.17); }
-.pad.util.off { color: #ff55ff; border-color: #ff55ff; }
-.dpad .pause { grid-column: 1; grid-row: 1; }
-.dpad .sound { grid-column: 3; grid-row: 1; }
+.util small { font-size: 10px; }
+.util:active { background: #55ffff; color: #000; }
+.util.off { color: #ff55ff; border-color: #ff55ff; }
 .dpad .lt { grid-column: 1; grid-row: 2; }
 .dpad .rt { grid-column: 3; grid-row: 2; }
 .dpad .dn { grid-column: 2; grid-row: 3; }

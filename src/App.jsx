@@ -90,29 +90,7 @@ export default function App() {
       <div className="stage">
         <div className="controls left">
           <div className="dpad">
-            <button
-              className="pad util pause"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                game.current?.togglePause();
-              }}
-              aria-label="pause"
-            >
-              {paused ? '▶' : 'II'}
-              <small>{paused ? 'PLAY' : 'PAUSE'}</small>
-            </button>
             <Pad k="up" label="▲" className="up" game={game} />
-            <button
-              className={'pad util sound' + (muted ? ' off' : '')}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                game.current?.snd.init();
-                setMuted((m) => !m);
-              }}
-              aria-label="sound"
-            >
-              ♪<small>{muted ? 'OFF' : 'ON'}</small>
-            </button>
             <Pad k="left" label="◀" className="lt" game={game} />
             <div className="hub" />
             <Pad k="right" label="▶" className="rt" game={game} />
@@ -123,6 +101,30 @@ export default function App() {
           <canvas ref={canvas} onPointerDown={() => game.current?.tap()} />
         </div>
         <div className="controls right">
+          <div className="utils">
+            <button
+              className="util pause"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                game.current?.togglePause();
+              }}
+              aria-label="pause"
+            >
+              {paused ? '▶' : 'II'}
+              <small>{paused ? 'PLAY' : 'PAUSE'}</small>
+            </button>
+            <button
+              className={'util sound' + (muted ? ' off' : '')}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                game.current?.snd.init();
+                setMuted((m) => !m);
+              }}
+              aria-label="sound"
+            >
+              ♪<small>{muted ? 'OFF' : 'ON'}</small>
+            </button>
+          </div>
           <Pad k="jump" label="JUMP" className="jump" game={game} />
         </div>
       </div>
