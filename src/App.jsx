@@ -87,27 +87,40 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="topbar">
-        <span className="logo">ALLEY TOM</span>
-        <div>
-          <button className="small" onClick={() => game.current?.togglePause()}>{paused ? 'RESUME' : 'PAUSE'}</button>
-          <button className="small" onClick={() => setMuted((m) => !m)}>{muted ? 'SOUND OFF' : 'SOUND ON'}</button>
-        </div>
-      </div>
       <div className="stage">
         <div className="controls left">
           <div className="dpad">
+            <button
+              className="pad util pause"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                game.current?.togglePause();
+              }}
+              aria-label="pause"
+            >
+              {paused ? '▶' : 'II'}
+              <small>{paused ? 'PLAY' : 'PAUSE'}</small>
+            </button>
             <Pad k="up" label="▲" className="up" game={game} />
+            <button
+              className={'pad util sound' + (muted ? ' off' : '')}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                game.current?.snd.init();
+                setMuted((m) => !m);
+              }}
+              aria-label="sound"
+            >
+              ♪<small>{muted ? 'OFF' : 'ON'}</small>
+            </button>
             <Pad k="left" label="◀" className="lt" game={game} />
+            <div className="hub" />
             <Pad k="right" label="▶" className="rt" game={game} />
             <Pad k="down" label="▼" className="dn" game={game} />
           </div>
         </div>
         <div className="screen">
-          <canvas
-            ref={canvas}
-            onPointerDown={() => game.current?.tap()}
-          />
+          <canvas ref={canvas} onPointerDown={() => game.current?.tap()} />
         </div>
         <div className="controls right">
           <Pad k="jump" label="JUMP" className="jump" game={game} />
