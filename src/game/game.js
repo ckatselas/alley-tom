@@ -192,6 +192,7 @@ export class Game {
     if (dir) c.face = dir;
     c.stun = Math.max(0, c.stun - dt);
     c.inv = Math.max(0, c.inv - dt);
+    c.landT = Math.max(0, (c.landT || 0) - dt);
     if (ctl && (this.jumpQ || this.upQ) && c.onGround) {
       c.vy = -JUMPV;
       c.onGround = false;
@@ -219,6 +220,7 @@ export class Game {
       if (c.vy >= 0 && pb <= p.y + 1 && c.y + c.h >= p.y && !(p.oneway && c.drop > 0)) {
         c.y = p.y - c.h;
         if (!was && fallV > 140) c.landed = true;
+        if (!was && fallV > 90) c.landT = 0.12;
         c.vy = 0;
         c.onGround = true;
         c.plat = p;
@@ -227,7 +229,7 @@ export class Game {
         c.vy = 0;
       }
     }
-    if (dir && c.onGround) c.anim += dt * 10;
+    if (dir && c.onGround) c.anim += dt * 12;
   }
 
   // Pushable object sitting on platform `obj.plat`
@@ -261,7 +263,7 @@ export class Game {
   // ---------- loop ----------
   loop(now) {
     if (!this.running) return;
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000));
     this.last = now;
     if (!this.paused) {
       this.t += dt;
@@ -1384,7 +1386,7 @@ export class Game {
     g.fillStyle = PAL.m;
     for (let y = 182; y < H; y += 2) for (let x = (y / 2) % 2 ? 0 : 2; x < W; x += 4) g.fillRect(x, y, 1, 1);
     for (const r of Lv.rivals) {
-      const f = this.spr.rival[1 + (Math.floor(r.anim) % 2)];
+      const f = this.spr.rivalAnim.walk[Math.floor(r.anim) % 4];
       g.drawImage(r.dir > 0 ? f.r : f.l, Math.round(r.x - 2), Math.round(r.y - 1));
     }
     const m = Lv.mimi;
@@ -1404,26 +1406,40 @@ export class Game {
   drawSpr(s, x, y, dir = 1) {
     this.g.drawImage(dir >= 0 ? s.r : s.l, Math.round(x - 1), Math.round(y - 1));
   }
-  catFrame(c) {
-    if (c.swim) return 3;
-    if (!c.onGround) return 3;
-    if (c.vx !== 0) return 1 + (Math.floor(c.anim) % 2);
-    return 0;
+  catSprite(c, S = this.spr.tom) {
+    if (c.dead) return S.stand;
+    const tiltIdx = (v) => 2 + Math.max(-2, Math.min(2, Math.round(v * 2)));
+    if (c.swim) {
+      const inp = this.input;
+      const t = inp.up ? -0.5 : inp.down ? 0.5 : 0;
+      const moving = c.vx !== 0 || inp.up || inp.down;
+      const set = moving && Math.floor(c.anim) % 2 ? S.stroke : S.leap;
+      return set[tiltIdx(t)];
+    }
+    if (!c.onGround) {
+      if (c.vx !== 0) return S.leap[tiltIdx(c.vy / JUMPV)]; // nose up rising, nose down falling
+      return c.vy < 0 ? S.tuck : S.spread;
+    }
+    if (c.landT > 0) return S.squash;
+    if (c.vx !== 0) return S.walk[Math.floor(c.anim) % 4];
+    return S.stand;
   }
   drawCat(c) {
     const g = this.g;
-    const s = this.spr.cat[c.dead ? 0 : this.catFrame(c)];
+    const s = this.catSprite(c);
+    const x = Math.round(c.x + c.w / 2 - s.w / 2);
+    const y = s.center ? Math.round(c.y + c.h / 2 - s.h / 2) : Math.round(c.y + c.h + 1 - s.h);
     if (c.dead) {
       if (Math.floor(this.t * 10) % 2) return;
       g.save();
-      g.translate(Math.round(c.x - 2), Math.round(c.y + c.h + 1));
+      g.translate(x, Math.round(c.y + c.h + 1));
       g.scale(1, -1);
       g.drawImage(c.face > 0 ? s.r : s.l, 0, 0);
       g.restore();
       return;
     }
     if (c.inv > 0 && Math.floor(this.t * 16) % 2) return;
-    g.drawImage(c.face > 0 ? s.r : s.l, Math.round(c.x - 2), Math.round(c.y - 1));
+    g.drawImage(c.face > 0 ? s.r : s.l, x, y);
   }
 
   text(str, x, y, col = 'w', scale = 1, center = false) {
@@ -1493,7 +1509,7 @@ export class Game {
     g.fillRect(0, 170, W, 2);
     g.fillRect(0, 188, W, 1);
     const d = this.demo;
-    const f = this.spr.cat[1 + (Math.floor(this.titleT * 8) % 2)];
+    const f = this.spr.tom.walk[Math.floor(this.titleT * 10) % 4];
     g.drawImage(d.dir > 0 ? f.r : f.l, Math.round(d.x), 150);
 
     this.text('ALLEY', 160, 18, 'm', 6, true);
