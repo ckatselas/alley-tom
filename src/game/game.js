@@ -431,23 +431,143 @@ export class Game {
     A.mice = A.mice.filter((m) => !m.dead && m.x > -20 && m.x < W + 20);
   }
 
+  // ---------- 3D helpers (4 colours only: depth from dithering) ----------
+  col(c) {
+    return c === 'k' ? '#000' : PAL[c];
+  }
+  rect(x, y, w, h, c) {
+    this.g.fillStyle = this.col(c);
+    this.g.fillRect(x, y, w, h);
+  }
+  dith(x, y, w, h, c, ph = 0) {
+    const g = this.g;
+    g.fillStyle = this.col(c);
+    for (let j = 0; j < h; j++) for (let i = (j + ph + x + y) & 1; i < w; i += 2) g.fillRect(x + i, y + j, 1, 1);
+  }
+  // sparse 25% dither for soft shadows
+  dith4(x, y, w, h, c) {
+    const g = this.g;
+    g.fillStyle = this.col(c);
+    for (let j = 0; j < h; j++) for (let i = (j % 2) * 2; i < w; i += 4) g.fillRect(x + i, y + j, 1, 1);
+  }
+  cached(key, fn) {
+    this.bg = this.bg || {};
+    const k = key + ':' + this.palette;
+    let cv = this.bg[k];
+    if (!cv) {
+      cv = document.createElement('canvas');
+      cv.width = W;
+      cv.height = H;
+      const keep = this.g;
+      this.g = cv.getContext('2d');
+      this.g.imageSmoothingEnabled = false;
+      fn();
+      this.g = keep;
+      this.bg[k] = cv;
+    }
+    this.g.drawImage(cv, 0, 0);
+  }
+  // A surface seen slightly from above: top face (perspective strip), front edge, shadow under
+  slab(x1, x2, y, top, front, depth = 3, thick = 2) {
+    for (let j = 0; j < depth; j++) this.rect(x1 + (depth - 1 - j), y + j, x2 - x1 - (depth - 1 - j), 1, top);
+    this.dith(x1, y, depth, depth, 'k'); // shaded back corner
+    this.rect(x1, y + depth, x2 - x1, thick, front);
+    this.rect(x1, y + depth + thick, x2 - x1, 1, 'k');
+    this.dith(x1 + 2, y + depth + thick + 1, x2 - x1 - 2, 2, 'k');
+  }
+  // round leg: lit edge, mid tone, shaded edge
+  leg(x, y1, y2, c = 'c') {
+    this.rect(x, y1, 1, y2 - y1, 'w');
+    this.rect(x + 1, y1, 1, y2 - y1, c);
+    this.dith(x + 2, y1, 1, y2 - y1, c);
+  }
+  backLeg(x, y1, y2, c = 'c') {
+    this.dith(x, y1, 2, y2 - y1, c);
+  }
+  floorShadow(x1, x2, y = 181) {
+    this.dith(x1 - 2, y, x2 - x1 + 4, 2, 'k');
+    this.dith4(x1 - 5, y + 2, x2 - x1 + 10, 2, 'k');
+  }
+  // soft drop shadow under a sprite, cast on the platform below it
+  dropShadow(cx, bottom, plats, maxW = 12) {
+    let best = null;
+    for (const p of plats) {
+      if (cx < p.x1 || cx > p.x2 || p.y < bottom - 1) continue;
+      if (!best || p.y < best.y) best = p;
+    }
+    if (!best) return;
+    const d = best.y - bottom;
+    const w = Math.max(3, Math.round(maxW - d / 6));
+    if (d > 70) return;
+    const x = Math.round(cx - w / 2);
+    this.dith(x, best.y + 1, w, 1, 'k');
+    this.dith(x + 1, best.y + 2, Math.max(1, w - 2), 1, 'k', 1);
+  }
+
+  drawAlleyStatic() {
+    // building cornice
+    this.rect(0, 8, W, 1, 'w');
+    this.rect(0, 9, W, 2, 'c');
+    this.dith(0, 11, W, 2, 'k');
+    // bricks: lit top/left edges, dithered faces, black mortar
+    for (let y = 13, r = 0; y < 140; y += 6, r++) {
+      const off = r % 2 ? 0 : -8;
+      for (let x = off; x < W; x += 16) {
+        this.dith4(x + 2, y + 2, 13, 3, 'm');
+        this.rect(x + 1, y, 15, 1, 'm');
+        this.rect(x, y, 1, 5, 'm');
+        this.dith(x + 2, y + 4, 14, 1, 'm');
+      }
+    }
+    // shadow the fence throws back onto the wall
+    this.dith(0, 134, W, 6, 'k');
+    // poles (round)
+    for (const px of [1, W - 4]) this.leg(px, 36, 188);
+    // fence: planks with lit faces and a shaded side
+    for (let x = 0; x < W; x += 10) {
+      this.rect(x, 142, 6, 46, 'w');
+      this.rect(x + 6, 142, 1, 46, 'c');
+      this.dith(x + 7, 142, 1, 46, 'c');
+      this.rect(x + 1, 141, 5, 1, 'w');
+      this.rect(x + 3, 140, 2, 1, 'w');
+      this.rect(x + 6, 141, 1, 1, 'c');
+      // knots and grain
+      this.rect(x + 2, 160 + ((x * 7) % 12), 1, 3, 'c');
+    }
+    for (const ry of [150, 176]) {
+      this.rect(0, ry, W, 1, 'w');
+      this.rect(0, ry + 1, W, 2, 'c');
+      this.dith(0, ry + 3, W, 2, 'k');
+    }
+    // trash cans
+    for (const c of CANS) this.drawCan(c.x, c.top, c.w);
+    // cobbled ground in perspective
+    this.rect(0, 188, W, 1, 'c');
+    this.dith(0, 189, W, 2, 'k');
+    const vx = 160;
+    const vy = 150;
+    for (const yy of [191, 194, 198]) this.rect(0, yy, W, 1, 'm');
+    for (let x0 = -400; x0 < 720; x0 += 26) {
+      for (let y = 189; y < H; y++) {
+        const t = (y - vy) / (H - vy);
+        const x = Math.round(vx + (x0 - vx) * t);
+        if (x >= 0 && x < W) this.rect(x, y, 1, 1, 'm');
+      }
+    }
+    this.dith4(0, 192, W, 2, 'm');
+    this.dith4(0, 195, W, 3, 'm');
+  }
+
   drawAlley() {
     const g = this.g;
     const A = this.alley;
-    // brick wall
-    g.fillStyle = PAL.m;
-    for (let y = 10; y < 140; y += 6) {
-      g.fillRect(0, y, W, 1);
-      const off = (y / 6) % 2 ? 0 : 8;
-      for (let x = off; x < W; x += 16) g.fillRect(x, y, 1, 6);
-    }
-    // windows
+    this.cached('alley', () => this.drawAlleyStatic());
     for (const w of A.windows) this.drawWindow(w);
     // clotheslines with laundry
     for (let i = 0; i < LINES.length; i++) {
       const y = LINES[i];
-      g.fillStyle = PAL.w;
-      g.fillRect(4, y, W - 8, 1);
+      this.rect(4, y, W - 8, 1, 'w');
+      this.dith(4, y + 1, W - 8, 1, 'k');
       const sp = (i % 2 ? -1 : 1) * 12;
       for (let k = 0; k < 4; k++) {
         let x = (k * 83 + i * 37 + this.t * sp) % (W - 30);
@@ -455,88 +575,115 @@ export class Game {
         x = Math.floor(x + 10);
         const type = (k + i) % 3;
         if (type === 0) {
-          g.fillStyle = PAL.c;
-          g.fillRect(x, y + 1, 10, 3);
-          g.fillRect(x + 2, y + 4, 6, 5);
+          this.rect(x, y + 1, 10, 3, 'c');
+          this.rect(x + 2, y + 4, 6, 5, 'c');
+          this.rect(x, y + 1, 10, 1, 'w');
+          this.dith(x + 6, y + 4, 2, 5, 'k');
+          this.dith(x + 2, y + 9, 7, 1, 'k');
         } else if (type === 1) {
-          g.fillStyle = PAL.m;
-          g.fillRect(x, y + 1, 3, 6);
-          g.fillRect(x, y + 6, 5, 2);
+          this.rect(x, y + 1, 3, 6, 'm');
+          this.rect(x, y + 6, 5, 2, 'm');
+          this.rect(x, y + 1, 1, 6, 'w');
+          this.dith(x + 2, y + 2, 1, 4, 'k');
         } else {
-          g.fillStyle = PAL.w;
-          g.fillRect(x, y + 1, 8, 8);
-          g.fillStyle = PAL.m;
-          g.fillRect(x, y + 3, 8, 1);
+          this.rect(x, y + 1, 8, 8, 'w');
+          this.rect(x, y + 3, 8, 1, 'm');
+          this.dith(x + 6, y + 1, 2, 8, 'c');
+          this.dith(x + 1, y + 9, 8, 1, 'k');
         }
       }
     }
-    // poles
-    g.fillStyle = PAL.c;
-    g.fillRect(1, 36, 3, 152);
-    g.fillRect(W - 4, 36, 3, 152);
-    // fence
-    for (let x = 0; x < W; x += 10) {
-      g.fillStyle = PAL.w;
-      g.fillRect(x, 142, 8, 46);
-      g.fillRect(x + 1, 141, 6, 1);
-      g.fillRect(x + 3, 140, 2, 1);
+    // creatures and junk, each with a shadow on whatever is below
+    for (const m of A.mice) {
+      this.dropShadow(m.x + 4, m.y + m.h, A.plats, 7);
+      this.drawSpr(this.spr.mouse[Math.floor(m.anim) % 2], m.x, m.y, m.dir);
     }
-    g.fillStyle = PAL.c;
-    g.fillRect(0, 150, W, 2);
-    g.fillRect(0, 176, W, 2);
-    // trash cans
-    for (const c of CANS) this.drawCan(c.x, c.top, c.w);
-    // ground
-    g.fillStyle = PAL.c;
-    g.fillRect(0, 188, W, 1);
-    g.fillStyle = PAL.m;
-    for (let y = 190; y < H; y += 2) for (let x = (y / 2) % 2 ? 0 : 2; x < W; x += 4) g.fillRect(x, y, 1, 1);
-    // creatures and junk
-    for (const m of A.mice) this.drawSpr(this.spr.mouse[Math.floor(m.anim) % 2], m.x, m.y, m.dir);
-    for (const j of A.junk) this.drawSpr(this.spr[j.type], j.x, j.y, j.vx >= 0 ? 1 : -1);
-    if (A.dog) this.drawSpr(this.spr.dog[Math.floor(A.dog.anim) % 2], A.dog.x, A.dog.y, A.dog.dir);
+    for (const j of A.junk) {
+      this.dropShadow(j.x + 3, j.y + 6, A.plats, 6);
+      this.drawSpr(this.spr[j.type], j.x, j.y, j.vx >= 0 ? 1 : -1);
+    }
+    if (A.dog) {
+      this.dropShadow(A.dog.x + 12, 188, A.plats, 22);
+      this.drawSpr(this.spr.dog[Math.floor(A.dog.anim) % 2], A.dog.x, A.dog.y, A.dog.dir);
+    }
+    if (!this.cat.dead) this.dropShadow(this.cat.x + 7, this.cat.y + this.cat.h, A.plats);
     this.drawCat(this.cat);
   }
 
   drawWindow(w) {
-    const g = this.g;
-    g.fillStyle = PAL.w;
-    g.fillRect(w.x - 2, w.y - 2, w.w + 4, w.h + 4);
-    g.fillRect(w.x - 4, w.y + w.h + 1, w.w + 8, 2); // sill
+    // frame with a lit top/left and shaded bottom/right
+    this.rect(w.x - 2, w.y - 2, w.w + 4, w.h + 4, 'w');
+    this.rect(w.x + w.w, w.y - 1, 2, w.h + 3, 'c');
+    this.rect(w.x - 1, w.y + w.h, w.w + 3, 2, 'c');
+    // sill sticking out from the wall, with its shadow
+    this.rect(w.x - 4, w.y + w.h + 1, w.w + 8, 1, 'w');
+    this.rect(w.x - 4, w.y + w.h + 2, w.w + 8, 1, 'c');
+    this.dith(w.x - 3, w.y + w.h + 3, w.w + 8, 2, 'k');
     if (w.open > 0 || w.love) {
-      g.fillStyle = '#000';
-      g.fillRect(w.x, w.y, w.w, w.h);
-      // curtains
-      g.fillStyle = PAL.m;
-      g.fillRect(w.x, w.y, 4, w.h);
-      g.fillRect(w.x + w.w - 4, w.y, 4, w.h);
+      this.rect(w.x, w.y, w.w, w.h, 'k');
+      // the room beyond: floor seen in perspective
+      this.dith(w.x + 4, w.y + w.h - 5, w.w - 8, 5, 'c');
+      this.rect(w.x + 4, w.y + w.h - 6, w.w - 8, 1, 'c');
+      // folded curtains
+      for (const cx of [w.x, w.x + w.w - 5]) {
+        this.rect(cx, w.y, 5, w.h, 'm');
+        this.dith(cx + 1, w.y + 2, 1, w.h - 2, 'k');
+        this.dith(cx + 3, w.y + 2, 1, w.h - 2, 'k');
+      }
+      this.rect(w.x, w.y, w.w, 2, 'm');
+      this.dith(w.x + 5, w.y + 2, w.w - 10, 2, 'k');
       if (w.love) {
         this.drawSpr(this.spr.mimi[0], w.x + 10, w.y + w.h - 12, -1);
         if (Math.floor(this.t * 3) % 2) this.drawSpr(this.spr.heart, w.x + 13, w.y + 1, 1);
       } else if (w.open < 1 && Math.floor(this.t * 8) % 2) {
-        g.fillStyle = PAL.c;
-        g.fillRect(w.x + 4, w.y, w.w - 8, 2);
+        this.rect(w.x + 5, w.y, w.w - 10, 2, 'c');
       }
     } else {
-      g.fillStyle = PAL.c;
-      g.fillRect(w.x, w.y, w.w, w.h);
-      g.fillStyle = PAL.w;
-      g.fillRect(w.x + w.w / 2 - 1, w.y, 2, w.h);
-      g.fillRect(w.x, w.y + w.h / 2 - 1, w.w, 2);
-      g.fillStyle = PAL.m;
-      g.fillRect(w.x + 3, w.y + 2, 2, 6);
+      // glass sitting back in the recess
+      this.rect(w.x, w.y, w.w, w.h, 'c');
+      this.dith(w.x, w.y, w.w, 3, 'k');
+      this.dith(w.x, w.y, 3, w.h, 'k');
+      this.rect(w.x + w.w / 2 - 1, w.y, 2, w.h, 'w');
+      this.rect(w.x, w.y + w.h / 2 - 1, w.w, 2, 'w');
+      this.rect(w.x + w.w / 2 + 1, w.y, 1, w.h, 'k');
+      this.rect(w.x, w.y + w.h / 2 + 1, w.w, 1, 'k');
+      // glint
+      this.rect(w.x + w.w - 6, w.y + 3, 1, 1, 'w');
+      this.rect(w.x + w.w - 7, w.y + 4, 1, 1, 'w');
+      this.rect(w.x + w.w / 2 + 4, w.y + w.h / 2 + 3, 1, 1, 'w');
+      this.rect(w.x + 4, w.y + 3, 2, 6, 'm');
     }
   }
 
   drawCan(x, top, w) {
-    const g = this.g;
-    g.fillStyle = PAL.c;
-    g.fillRect(x, top + 3, w, 188 - top - 3);
-    g.fillStyle = '#000';
-    for (let i = x + 4; i < x + w - 2; i += 5) g.fillRect(i, top + 6, 1, 188 - top - 9);
-    g.fillStyle = PAL.w;
-    g.fillRect(x - 2, top, w + 4, 3);
-    g.fillRect(x + w / 2 - 3, top - 2, 6, 2);
+    // shadow thrown onto the fence and ground
+    this.dith(x + w + 2, top + 5, 5, 188 - top - 5, 'k');
+    this.dith(x + w, 189, 9, 2, 'k');
+    // cylinder shading, left to right: highlight, body, shade
+    for (let i = 0; i < w; i++) {
+      const t = i / w;
+      const h = 188 - top - 3;
+      if (t < 0.12) this.rect(x + i, top + 3, 1, h, 'c');
+      else if (t < 0.32) this.rect(x + i, top + 3, 1, h, 'w');
+      else if (t < 0.62) this.rect(x + i, top + 3, 1, h, 'c');
+      else if (t < 0.85) {
+        this.rect(x + i, top + 3, 1, h, 'k');
+        this.dith(x + i, top + 3, 1, h, 'c');
+      } else this.dith4(x + i, top + 3, 1, h, 'c');
+    }
+    // ribs
+    for (const ry of [top + 8, 188 - 8]) {
+      this.dith(x, ry, w, 1, 'k');
+      this.rect(x + 3, ry + 1, Math.round(w * 0.3), 1, 'w');
+    }
+    // lid: elliptical top and rim
+    this.rect(x, top - 1, w, 1, 'w');
+    this.rect(x - 2, top, w + 4, 2, 'w');
+    this.dith(x + w - 2, top, 4, 2, 'c');
+    this.rect(x - 2, top + 2, w + 4, 1, 'c');
+    this.rect(x - 1, top + 3, w + 2, 1, 'k');
+    this.rect(x + w / 2 - 3, top - 3, 6, 2, 'w');
+    this.rect(x + w / 2 + 1, top - 3, 2, 2, 'c');
   }
 
   // ======================================================================
@@ -947,184 +1094,246 @@ export class Game {
     }
   }
 
-  drawRoom() {
-    const g = this.g;
-    const R = this.room;
+  drawRoomStatic(R) {
     this.drawRoomBase(R.type);
     switch (R.type) {
       case 'pantry': {
-        const st = R.steps;
-        for (let i = 0; i < st.length; i++) {
-          const s = st[i];
-          g.fillStyle = PAL.w;
-          g.fillRect(s.x1, s.y, s.x2 - s.x1, 30);
-          g.fillStyle = PAL.m;
-          g.fillRect(s.x1, s.y, s.x2 - s.x1, 2);
-          g.fillStyle = PAL.c;
-          g.fillRect(s.x2 - 5, s.y, 5, 30);
-          for (let k = 0; k < 12; k++) g.fillRect(s.x1 + ((k * 37 + i * 11) % (s.x2 - s.x1 - 10)) + 2, s.y + 5 + ((k * 13) % 20), 2, 2);
+        // a big wedge of cheese in steps: top faces, rind, front faces, shaded side
+        for (const st of R.steps) {
+          const x1 = st.x1;
+          const x2 = st.x2;
+          const y = st.y;
+          // shaded right-hand side face receding back
+          for (let j = 0; j < 30; j++) {
+            const wdt = Math.min(6, j + 2);
+            this.rect(x2, y + j, wdt, 1, 'w');
+            this.dith(x2, y + j, wdt, 1, 'm');
+          }
+          // top face
+          for (let j = 0; j < 4; j++) this.rect(x1 + (3 - j), y + j, x2 - x1 - (3 - j), 1, 'w');
+          this.rect(x1, y + 4, x2 - x1, 1, 'm');
+          // front face with a darker base
+          this.rect(x1, y + 5, x2 - x1, 25, 'w');
+          this.dith4(x1, y + 20, x2 - x1, 6, 'm');
+          this.dith(x1, y + 26, x2 - x1, 4, 'm');
+          this.rect(x2 - 1, y + 5, 1, 25, 'm');
+          // little pits on the surface
+          for (let k = 0; k < 10; k++) {
+            const px = x1 + 4 + ((k * 37 + y) % (x2 - x1 - 14));
+            const py = y + 7 + ((k * 13) % 16);
+            this.rect(px, py, 2, 1, 'm');
+            this.rect(px + 1, py + 1, 1, 1, 'w');
+          }
         }
         for (const h of R.holes) {
-          g.fillStyle = '#000';
-          g.fillRect(h.x + 1, h.y, h.w - 2, h.h);
-          g.fillRect(h.x, h.y + 1, h.w, h.h - 2);
-          if (h.mouse > 0) this.drawSpr(this.spr.mouse[0], h.x + 1, h.y + 3, h.dir);
+          this.rect(h.x + 1, h.y, h.w - 2, h.h, 'k');
+          this.rect(h.x, h.y + 1, h.w, h.h - 2, 'k');
+          // lit inner floor of the tunnel, raised lip below
+          this.dith(h.x + 3, h.y + h.h - 3, h.w - 5, 2, 'm');
+          this.rect(h.x + 1, h.y + h.h, h.w - 2, 1, 'm');
         }
-        this.text(`MICE ${R.got}/${R.need}`, 160, 12, 'c', 1, true);
+        this.floorShadow(R.steps[0].x1, R.steps[0].x2 + 6);
         break;
       }
       case 'aviary': {
-        // hanging lamp
-        g.fillStyle = PAL.w;
-        g.fillRect(170, 8, 1, 30);
-        g.fillStyle = PAL.m;
-        g.fillRect(162, 38, 17, 4);
-        g.fillRect(160, 42, 21, 3);
+        // hanging lamp with a cone of light
+        this.rect(170, 8, 1, 30, 'w');
+        this.rect(162, 38, 17, 4, 'm');
+        this.rect(160, 42, 21, 3, 'm');
+        this.rect(163, 38, 2, 7, 'w');
+        this.dith(174, 38, 6, 7, 'k');
+        this.rect(166, 45, 9, 1, 'w');
+        for (let y = 46; y < 100; y += 2) {
+          const half = Math.round((y - 46) * 0.35) + 4;
+          this.dith4(170 - half, y, half * 2, 1, 'w');
+        }
         this.drawStool(R.stool);
         this.drawTable(R.table);
-        const cg = R.cage;
-        if (cg.state !== 'broken') {
-          g.fillStyle = PAL.w;
-          g.fillRect(cg.x + cg.w / 2 - 1, cg.y - 3, 2, 3);
-          g.fillRect(cg.x + 2, cg.y, cg.w - 4, 2);
-          g.fillRect(cg.x, cg.y + 2, cg.w, 1);
-          for (let x = cg.x; x < cg.x + cg.w; x += 3) g.fillRect(x, cg.y + 2, 1, cg.h - 5);
-          g.fillRect(cg.x + cg.w - 1, cg.y + 2, 1, cg.h - 5);
-          g.fillStyle = PAL.m;
-          g.fillRect(cg.x - 1, cg.y + cg.h - 3, cg.w + 2, 3);
-          this.drawSpr(this.spr.bird[0], cg.x + 4, cg.y + 9, 1);
-        } else {
-          g.fillStyle = PAL.w;
-          for (let i = 0; i < 6; i++) g.fillRect(cg.x - 6 + i * 6, 177 - (i % 2) * 2, 4, 1);
-          g.fillStyle = PAL.m;
-          g.fillRect(cg.x - 1, 177, cg.w + 2, 3);
-        }
-        if (R.bird) this.drawSpr(this.spr.bird[Math.floor(R.bird.t * 8) % 2], R.bird.x, R.bird.y, R.bird.vx >= 0 ? 1 : -1);
         break;
       }
       case 'library': {
-        for (const s of R.shelves) {
-          // books
+        for (const sh of R.shelves) {
+          // books standing in a recess under each shelf
+          this.dith(sh.x1, sh.y + 6, sh.x2 - sh.x1, 22, 'k');
           let k = 0;
-          for (let x = s.x1 + 2; x < s.x2 - 3; x += 4) {
-            const hgt = 8 + ((x * 7 + s.y) % 5);
-            g.fillStyle = [PAL.c, PAL.m, PAL.w][(k++ + s.y) % 3];
-            g.fillRect(x, s.y - hgt + 26, 3, hgt);
+          for (let x = sh.x1 + 2; x < sh.x2 - 3; x += 4) {
+            const hgt = 8 + ((x * 7 + sh.y) % 5);
+            const c = ['c', 'm', 'w'][(k++ + sh.y) % 3];
+            const by = sh.y - hgt + 26;
+            this.rect(x, by, 3, hgt, c);
+            this.rect(x, by, 1, hgt, c === 'w' ? 'w' : 'w');
+            this.dith(x + 2, by, 1, hgt, 'k');
+            this.rect(x + 1, by + 2, 1, 1, c === 'w' ? 'm' : 'k');
           }
-          g.fillStyle = PAL.w;
-          g.fillRect(s.x1, s.y, s.x2 - s.x1, 3);
-          g.fillStyle = PAL.c;
-          g.fillRect(s.x1 + 4, s.y + 3, 2, 5);
-          g.fillRect(s.x2 - 6, s.y + 3, 2, 5);
+          this.rect(sh.x1, sh.y + 26, sh.x2 - sh.x1, 2, 'c');
+          this.slab(sh.x1, sh.x2, sh.y, 'w', 'c');
+          // brackets
+          for (const bx of [sh.x1 + 5, sh.x2 - 8]) {
+            this.rect(bx, sh.y + 6, 2, 4, 'c');
+            this.rect(bx + 1, sh.y + 10, 1, 2, 'c');
+          }
         }
-        for (const v of R.vases) {
-          if (v.state === 'broken') {
-            g.fillStyle = PAL.c;
-            g.fillRect(v.x - 2, 178, 3, 2);
-            g.fillRect(v.x + 3, 177, 2, 3);
-            g.fillRect(v.x + 8, 178, 3, 2);
-          } else this.drawSpr(this.spr.vase, v.x, v.y, 1);
-        }
-        for (const s of R.spiders) {
-          g.fillStyle = PAL.w;
-          for (let y = 9; y < s.y; y += 2) g.fillRect(s.x, y, 1, 1);
-          this.drawSpr(this.spr.spider, s.x - 3, s.y - 2, 1);
-        }
-        this.text(`VASES ${R.broken}/${R.vases.length}`, 160, 12, 'c', 1, true);
+        this.floorShadow(30, 290);
         break;
       }
       case 'kennel': {
-        for (const s of R.shelves) {
-          g.fillStyle = PAL.w;
-          g.fillRect(s.x1, s.y, s.x2 - s.x1, 3);
-          g.fillStyle = PAL.c;
-          g.fillRect(s.x1 + 6, s.y + 3, 2, 6);
-          g.fillRect(s.x2 - 8, s.y + 3, 2, 6);
-        }
-        // milk carton on the wall shelf
-        g.fillStyle = PAL.w;
-        g.fillRect(150, 92, 10, 16);
-        g.fillStyle = PAL.c;
-        g.fillRect(150, 98, 10, 4);
-        g.fillStyle = PAL.w;
-        g.fillRect(152, 88, 6, 4);
-        for (const b of R.bowls) {
-          g.fillStyle = PAL.m;
-          g.fillRect(b.x, b.y + 1, b.w, 3);
-          g.fillRect(b.x + 1, b.y + 4, b.w - 2, 1);
-          if (b.milk > 0) {
-            g.fillStyle = PAL.w;
-            g.fillRect(b.x + 1, b.y, Math.max(1, Math.round((b.w - 2) * b.milk)), 1);
+        for (const sh of R.shelves) {
+          this.slab(sh.x1, sh.x2, sh.y, 'w', 'c');
+          for (const bx of [sh.x1 + 6, sh.x2 - 9]) {
+            this.rect(bx, sh.y + 6, 2, 5, 'c');
+            this.rect(bx + 1, sh.y + 11, 1, 2, 'c');
           }
         }
-        for (const d of R.dogs) {
-          if (d.awake) this.drawSpr(this.spr.dog[Math.floor(d.anim) % 2], d.x, d.y, d.dir);
-          else {
-            this.drawSpr(this.spr.dogSleep, d.x, d.y, 1);
-            const zy = d.y - 6 - ((this.t * 8 + d.x) % 10);
-            this.text('Z', d.x + 18, zy, 'c');
-            // noise meter
-            g.fillStyle = PAL.w;
-            g.fillRect(d.x + 1, d.y - 4, 12, 1);
-            g.fillStyle = d.noise > 0.65 ? PAL.m : PAL.c;
-            g.fillRect(d.x + 1, d.y - 4, Math.round(12 * Math.min(1, d.noise)), 1);
-          }
-        }
+        // milk carton: front, shaded side, gabled top
+        this.rect(152, 92, 9, 16, 'w');
+        this.rect(152, 98, 9, 4, 'c');
+        this.rect(161, 93, 3, 15, 'c');
+        this.dith(161, 93, 3, 15, 'k');
+        this.rect(153, 88, 7, 4, 'w');
+        this.rect(160, 89, 3, 4, 'c');
+        this.rect(155, 86, 3, 2, 'w');
         break;
       }
       case 'aquarium': {
         const B = R.bowl;
         this.drawShelf(R.shelfL);
         this.drawShelf(R.shelfR);
-        // plant on right shelf
-        g.fillStyle = PAL.m;
-        g.fillRect(270, 104, 10, 8);
-        g.fillStyle = PAL.c;
-        g.fillRect(274, 92, 2, 12);
-        g.fillRect(268, 94, 6, 2);
-        g.fillRect(276, 97, 6, 2);
-        // chair
-        g.fillStyle = PAL.m;
-        g.fillRect(R.chair.x1, R.chair.y, R.chair.x2 - R.chair.x1, 3);
-        g.fillRect(R.chair.x1, R.chair.y - 22, 3, 22);
-        g.fillStyle = PAL.c;
-        g.fillRect(R.chair.x1 + 1, R.chair.y + 3, 2, 21);
-        g.fillRect(R.chair.x2 - 3, R.chair.y + 3, 2, 21);
+        // potted plant on the right shelf
+        this.rect(270, 104, 10, 8, 'm');
+        this.rect(270, 104, 2, 8, 'w');
+        this.dith(277, 104, 3, 8, 'k');
+        this.rect(269, 103, 12, 1, 'w');
+        this.rect(274, 90, 2, 13, 'c');
+        this.rect(268, 93, 6, 2, 'c');
+        this.rect(276, 96, 6, 2, 'c');
+        this.rect(270, 88, 3, 2, 'c');
+        this.rect(268, 93, 6, 1, 'w');
+        this.rect(276, 96, 6, 1, 'w');
+        // chair with a padded seat and back
+        const ch = R.chair;
+        this.backLeg(ch.x1 + 8, ch.y + 4, 178, 'c');
+        this.backLeg(ch.x2 - 6, ch.y + 4, 178, 'c');
+        this.rect(ch.x1, ch.y - 24, 4, 24, 'm');
+        this.rect(ch.x1, ch.y - 24, 1, 24, 'w');
+        this.dith(ch.x1 + 3, ch.y - 22, 1, 22, 'k');
+        this.slab(ch.x1, ch.x2, ch.y, 'm', 'c');
+        this.leg(ch.x1 + 1, ch.y + 6, 180);
+        this.leg(ch.x2 - 4, ch.y + 6, 180);
+        this.floorShadow(ch.x1, ch.x2);
         this.drawTable(R.tbl);
-        // water (dithered)
-        for (let y = B.water + 1; y < B.bottom; y++)
-          for (let x = B.x1 + 1 + (y % 2); x < B.x2; x += 2) {
-            g.fillStyle = PAL.c;
-            g.fillRect(x, y, 1, 1);
-          }
-        g.fillStyle = PAL.c;
-        g.fillRect(B.x1, B.water, B.x2 - B.x1, 1);
-        g.fillStyle = PAL.m;
-        for (let x = B.x1 + 2; x < B.x2 - 2; x += 3) g.fillRect(x, B.bottom - 2 + (x % 2), 2, 1);
-        for (const f of R.fish) this.drawSpr(this.spr.fish, f.x, f.y + (f.dy || 0), f.vx >= 0 ? 1 : -1);
-        for (const e of R.eels) this.drawSpr(this.spr.eel[Math.floor(e.t * 6) % 2], e.x, e.y, e.vx >= 0 ? 1 : -1);
-        g.fillStyle = PAL.w;
-        for (const b of R.bubbles) g.fillRect(Math.round(b.x), Math.round(b.y), 1, 1);
-        // glass
-        g.fillRect(B.x1 - 1, B.rim, 1, B.bottom - B.rim + 2);
-        g.fillRect(B.x2, B.rim, 1, B.bottom - B.rim + 2);
-        g.fillRect(B.x1 - 1, B.bottom + 1, B.x2 - B.x1 + 2, 1);
-        g.fillRect(B.x1 - 5, B.rim, 5, 1);
-        g.fillRect(B.x2 + 1, B.rim, 5, 1);
-        this.text(`FISH ${R.fish.length}`, 160, 12, 'c', 1, true);
-        // air meter
-        this.text('AIR', 250, 12, 'w');
-        g.fillStyle = PAL.w;
-        g.fillRect(264, 12, 42, 5);
-        g.fillStyle = '#000';
-        g.fillRect(265, 13, 40, 3);
-        g.fillStyle = R.air < 0.3 && Math.floor(this.t * 6) % 2 ? PAL.m : PAL.c;
-        g.fillRect(265, 13, Math.max(0, Math.round(40 * R.air)), 3);
+        // the bowl: water dithered, deeper water darker
+        for (let y = B.water + 2; y < B.bottom; y++) {
+          if (y < B.water + 20) this.dith(B.x1, y, B.x2 - B.x1, 1, 'c');
+          else this.dith4(B.x1, y, B.x2 - B.x1, 1, 'c');
+        }
+        // surface seen from slightly above
+        this.rect(B.x1, B.water, B.x2 - B.x1, 1, 'c');
+        this.rect(B.x1 + 2, B.water + 1, B.x2 - B.x1 - 4, 1, 'w');
+        this.dith(B.x1 + 2, B.water + 1, B.x2 - B.x1 - 4, 1, 'c');
+        // gravel
+        for (let x = B.x1 + 2; x < B.x2 - 2; x += 3) {
+          this.rect(x, B.bottom - 2 + (x % 2), 2, 1, 'm');
+          this.rect(x, B.bottom - 3 + (x % 2), 1, 1, 'w');
+        }
         break;
       }
       default:
     }
-    // broom
+  }
+
+  drawRoom() {
+    const g = this.g;
+    const R = this.room;
+    this.cached('room-' + R.type, () => this.drawRoomStatic(R));
+    switch (R.type) {
+      case 'pantry':
+        for (const h of R.holes) if (h.mouse > 0) this.drawSpr(this.spr.mouse[0], h.x + 1, h.y + 3, h.dir);
+        this.text(`MICE ${R.got}/${R.need}`, 160, 14, 'c', 1, true);
+        break;
+      case 'aviary': {
+        const cg = R.cage;
+        if (cg.state !== 'broken') {
+          this.dith(cg.x, cg.y + cg.h, cg.w + 3, 1, 'k');
+          this.rect(cg.x + cg.w / 2 - 1, cg.y - 3, 2, 3, 'w');
+          // back bars (in shade) then front bars
+          for (let x = cg.x + 1; x < cg.x + cg.w; x += 3) this.dith(x + 1, cg.y + 3, 1, cg.h - 6, 'c');
+          this.drawSpr(this.spr.bird[0], cg.x + 4, cg.y + 9, 1);
+          this.rect(cg.x + 2, cg.y, cg.w - 4, 1, 'w');
+          this.rect(cg.x + 1, cg.y + 1, cg.w - 2, 1, 'w');
+          this.rect(cg.x, cg.y + 2, cg.w, 1, 'c');
+          for (let x = cg.x; x < cg.x + cg.w; x += 3) this.rect(x, cg.y + 2, 1, cg.h - 5, x < cg.x + cg.w / 2 ? 'w' : 'c');
+          this.rect(cg.x + cg.w - 1, cg.y + 2, 1, cg.h - 5, 'c');
+          // base box
+          this.rect(cg.x - 1, cg.y + cg.h - 4, cg.w + 2, 1, 'w');
+          this.rect(cg.x - 1, cg.y + cg.h - 3, cg.w + 2, 3, 'm');
+          this.dith(cg.x + cg.w - 4, cg.y + cg.h - 3, 5, 3, 'k');
+        } else {
+          this.floorShadow(cg.x, cg.x + cg.w);
+          for (let i = 0; i < 6; i++) this.rect(cg.x - 6 + i * 6, 177 - (i % 2) * 2, 4, 1, i % 2 ? 'c' : 'w');
+          this.rect(cg.x - 1, 176, cg.w + 2, 1, 'w');
+          this.rect(cg.x - 1, 177, cg.w + 2, 3, 'm');
+        }
+        if (R.bird) {
+          this.dropShadow(R.bird.x + 4, R.bird.y + 5, R.plats, 6);
+          this.drawSpr(this.spr.bird[Math.floor(R.bird.t * 8) % 2], R.bird.x, R.bird.y, R.bird.vx >= 0 ? 1 : -1);
+        }
+        break;
+      }
+      case 'library':
+        for (const v of R.vases) {
+          if (v.state === 'broken') {
+            this.dith(v.x - 3, 180, 14, 2, 'k');
+            this.rect(v.x - 2, 178, 3, 2, 'c');
+            this.rect(v.x - 2, 178, 1, 1, 'w');
+            this.rect(v.x + 3, 177, 2, 3, 'c');
+            this.rect(v.x + 3, 177, 1, 1, 'w');
+            this.rect(v.x + 8, 178, 3, 2, 'c');
+          } else {
+            this.dropShadow(v.x + 4, v.y + v.h, R.plats, 9);
+            this.drawSpr(this.spr.vase, v.x, v.y, 1);
+          }
+        }
+        for (const sp of R.spiders) {
+          g.fillStyle = PAL.w;
+          for (let y = 9; y < sp.y; y += 2) g.fillRect(sp.x, y, 1, 1);
+          this.dropShadow(sp.x, sp.y + 3, R.plats, 6);
+          this.drawSpr(this.spr.spider, sp.x - 3, sp.y - 2, 1);
+        }
+        this.text(`VASES ${R.broken}/${R.vases.length}`, 160, 14, 'c', 1, true);
+        break;
+      case 'kennel':
+        for (const b of R.bowls) {
+          this.dith(b.x - 2, 180, b.w + 5, 2, 'k');
+          this.rect(b.x, b.y + 1, b.w, 3, 'm');
+          this.rect(b.x, b.y + 1, 2, 3, 'w');
+          this.dith(b.x + b.w - 3, b.y + 1, 3, 4, 'k');
+          this.rect(b.x + 1, b.y + 4, b.w - 2, 1, 'm');
+          this.rect(b.x, b.y, b.w, 1, 'w');
+          if (b.milk > 0) this.rect(b.x + 1, b.y + 1, Math.max(1, Math.round((b.w - 2) * b.milk)), 1, 'w');
+          else this.rect(b.x + 1, b.y + 1, b.w - 2, 1, 'k');
+        }
+        for (const d of R.dogs) {
+          this.floorShadow(d.x + 1, d.x + d.w - 1);
+          if (d.awake) this.drawSpr(this.spr.dog[Math.floor(d.anim) % 2], d.x, d.y, d.dir);
+          else {
+            this.drawSpr(this.spr.dogSleep, d.x, d.y, 1);
+            const zy = d.y - 6 - ((this.t * 8 + d.x) % 10);
+            this.text('Z', d.x + 18, zy, 'c');
+            this.rect(d.x + 1, d.y - 4, 12, 1, 'w');
+            this.rect(d.x + 1, d.y - 4, Math.round(12 * Math.min(1, d.noise)), 1, d.noise > 0.65 ? 'm' : 'c');
+          }
+        }
+        break;
+      case 'aquarium': {
+        const B = R.bowl;
+        for (const f of R.fish) this.drawSpr(this.spr.fish, f.x, f.y + (f.dy || 0), f.vx >= 0 ? 1 : -1);
+        for (const e of R.eels) this.drawSpr(this.spr.eel[Math.floor(e.t * 6) % 2], e.x, e.y, e.vx >= 0 ? 1 : -1);
+        g.fillStyle = PAL.w;
+        for (const b of R.bubbles) g.fillRect(Math.round(b.x), Math.round(b.y), 1, 1);
+        break;
+      }
+      default:
+    }
     // footprints
     g.fillStyle = PAL.w;
     for (const p of R.prints) {
@@ -1133,18 +1342,47 @@ export class Game {
       g.fillRect(p.x - 1 + p.face * 2, y - 1, 1, 1);
       g.fillRect(p.x - 1 + p.face * 2, y + 1, 1, 1);
     }
-    if (R.broom) this.drawBroom(R.broom);
+    if (R.broom) {
+      this.floorShadow(R.broom.x, R.broom.x + 10);
+      this.drawBroom(R.broom);
+    }
     for (const p of this.parts) {
       g.fillStyle = PAL[p.col];
       g.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
     }
-    this.drawCat(this.cat);
+    const c = this.cat;
+    if (!c.dead && !c.swim) this.dropShadow(c.x + 7, c.y + c.h, R.plats);
+    this.drawCat(c);
+    if (R.type === 'aquarium') this.drawGlass(R);
+  }
+
+  // the fishbowl glass is drawn last so Tom is seen inside it
+  drawGlass(R) {
+    const B = R.bowl;
+    const h = B.bottom - B.rim + 2;
+    this.rect(B.x1 - 1, B.rim, 1, h, 'w');
+    this.rect(B.x2, B.rim, 1, h, 'w');
+    this.dith(B.x2 - 2, B.rim + 2, 2, h - 4, 'c');
+    this.rect(B.x1 - 1, B.bottom + 1, B.x2 - B.x1 + 2, 1, 'w');
+    this.rect(B.x1 - 5, B.rim, 5, 1, 'w');
+    this.rect(B.x2 + 1, B.rim, 5, 1, 'w');
+    this.rect(B.x1 - 5, B.rim + 1, 5, 1, 'c');
+    this.rect(B.x2 + 1, B.rim + 1, 5, 1, 'c');
+    // curved reflections
+    this.rect(B.x1 + 3, B.rim + 8, 1, 26, 'w');
+    this.dith(B.x1 + 4, B.rim + 6, 1, 32, 'w');
+    this.rect(B.x1 + 3, B.rim + 38, 1, 3, 'w');
+    this.dith(B.x2 - 8, B.rim + 6, 1, 6, 'w');
+    this.text(`FISH ${R.fish.length}`, 160, 14, 'c', 1, true);
+    this.text('AIR', 250, 14, 'w');
+    this.rect(264, 14, 42, 5, 'w');
+    this.rect(265, 15, 40, 3, 'k');
+    this.rect(265, 15, Math.max(0, Math.round(40 * R.air)), 3, R.air < 0.3 && Math.floor(this.t * 6) % 2 ? 'm' : 'c');
   }
 
   drawRoomBase(type) {
     const g = this.g;
-    g.fillStyle = '#000';
-    g.fillRect(0, 8, W, 172);
+    this.rect(0, 8, W, 172, 'k');
     switch (type) {
       case 'pantry':
         g.fillStyle = PAL.c;
@@ -1162,10 +1400,14 @@ export class Game {
           }
         break;
       case 'library':
-        g.fillStyle = PAL.m;
-        for (let x = 0; x < W; x += 16) g.fillRect(x, 8, 1, 172);
-        g.fillStyle = PAL.c;
-        for (let y = 20; y < 180; y += 24) for (let x = 8; x < W; x += 16) g.fillRect(x, y, 1, 1);
+        // wood panelling with raised panels
+        for (let x = 0; x < W; x += 32) {
+          this.rect(x, 8, 1, 172, 'm');
+          this.rect(x + 4, 20, 1, 140, 'm');
+          this.rect(x + 4, 20, 24, 1, 'm');
+          this.dith(x + 28, 20, 1, 140, 'm');
+          this.dith(x + 4, 160, 25, 1, 'm');
+        }
         break;
       case 'kennel':
         g.fillStyle = PAL.c;
@@ -1177,52 +1419,74 @@ export class Game {
         break;
       default:
     }
-    // window the cat came in through
-    g.fillStyle = PAL.w;
-    g.fillRect(12, 12, 34, 26);
-    g.fillStyle = '#000';
-    g.fillRect(14, 14, 30, 22);
-    g.fillStyle = PAL.w;
-    g.fillRect(20, 18, 1, 1);
-    g.fillRect(34, 22, 1, 1);
-    g.fillRect(27, 30, 1, 1);
-    g.fillStyle = PAL.c;
-    g.fillRect(36, 16, 4, 4);
-    // floor
-    g.fillStyle = PAL.w;
-    g.fillRect(0, 180, W, 1);
-    g.fillStyle = PAL.m;
-    g.fillRect(0, 181, W, 19);
-    g.fillStyle = '#000';
-    for (let y = 185; y < H; y += 5) {
-      g.fillRect(0, y, W, 1);
-      for (let x = (y / 5) % 2 ? 0 : 20; x < W; x += 40) g.fillRect(x, y - 4, 1, 4);
+    // shading into the corners of the room and under the ceiling
+    this.dith(0, 8, 6, 172, 'k');
+    this.dith4(6, 8, 6, 172, 'k');
+    this.dith(W - 6, 8, 6, 172, 'k');
+    this.dith4(W - 12, 8, 6, 172, 'k');
+    this.rect(0, 8, W, 1, 'w');
+    this.rect(0, 9, W, 2, 'c');
+    this.rect(0, 11, W, 1, 'k');
+    this.dith(0, 12, W, 2, 'k');
+    // the window Tom came in through, set into the wall
+    this.rect(10, 11, 38, 28, 'w');
+    this.rect(46, 12, 2, 27, 'c');
+    this.rect(11, 37, 37, 2, 'c');
+    this.rect(13, 13, 32, 23, 'k');
+    this.dith(13, 13, 32, 2, 'c');
+    this.dith(13, 13, 2, 23, 'c');
+    this.rect(20, 19, 1, 1, 'w');
+    this.rect(34, 23, 1, 1, 'w');
+    this.rect(27, 30, 1, 1, 'w');
+    this.rect(37, 17, 4, 4, 'c');
+    this.rect(36, 18, 1, 2, 'c');
+    this.rect(8, 39, 42, 1, 'w');
+    this.rect(8, 40, 42, 2, 'c');
+    this.dith(9, 42, 42, 2, 'k');
+    // skirting board
+    this.rect(0, 173, W, 1, 'w');
+    this.rect(0, 174, W, 5, 'c');
+    this.dith(0, 177, W, 2, 'k');
+    this.rect(0, 179, W, 1, 'k');
+    // floorboards in perspective
+    this.rect(0, 180, W, 1, 'w');
+    this.rect(0, 181, W, 19, 'm');
+    this.dith(0, 181, W, 1, 'k');
+    for (const yy of [183, 186, 190, 195]) this.rect(0, yy, W, 1, 'k');
+    const vx = 160;
+    const vy = 120;
+    for (let x0 = -480; x0 < 800; x0 += 36) {
+      for (let y = 181; y < H; y++) {
+        const t = (y - vy) / (H - vy);
+        const x = Math.round(vx + (x0 - vx) * t);
+        if (x >= 0 && x < W) this.rect(x, y, 1, 1, 'k');
+      }
     }
+    this.dith4(0, 196, W, 4, 'w');
   }
 
   drawTable(t) {
-    const g = this.g;
-    g.fillStyle = PAL.w;
-    g.fillRect(t.x1, t.y, t.x2 - t.x1, 3);
-    g.fillStyle = PAL.c;
-    g.fillRect(t.x1 + 4, t.y + 3, 3, 180 - t.y - 3);
-    g.fillRect(t.x2 - 7, t.y + 3, 3, 180 - t.y - 3);
+    this.backLeg(t.x1 + 10, t.y + 5, 178);
+    this.backLeg(t.x2 - 12, t.y + 5, 178);
+    this.slab(t.x1, t.x2, t.y, 'w', 'c', 3, 3);
+    this.leg(t.x1 + 3, t.y + 6, 180);
+    this.leg(t.x2 - 6, t.y + 6, 180);
+    this.floorShadow(t.x1, t.x2);
   }
   drawStool(s) {
-    const g = this.g;
-    g.fillStyle = PAL.m;
-    g.fillRect(s.x1, s.y, s.x2 - s.x1, 3);
-    g.fillStyle = PAL.c;
-    g.fillRect(s.x1 + 3, s.y + 3, 2, 180 - s.y - 3);
-    g.fillRect(s.x2 - 5, s.y + 3, 2, 180 - s.y - 3);
+    this.backLeg(s.x1 + 8, s.y + 5, 178);
+    this.backLeg(s.x2 - 9, s.y + 5, 178);
+    this.slab(s.x1, s.x2, s.y, 'm', 'c', 3, 2);
+    this.leg(s.x1 + 2, s.y + 5, 180);
+    this.leg(s.x2 - 5, s.y + 5, 180);
+    this.floorShadow(s.x1, s.x2);
   }
   drawShelf(s) {
-    const g = this.g;
-    g.fillStyle = PAL.w;
-    g.fillRect(s.x1, s.y, s.x2 - s.x1, 3);
-    g.fillStyle = PAL.c;
-    g.fillRect(s.x1 + 6, s.y + 3, 2, 6);
-    g.fillRect(s.x2 - 8, s.y + 3, 2, 6);
+    this.slab(s.x1, s.x2, s.y, 'w', 'c');
+    for (const bx of [s.x1 + 6, s.x2 - 9]) {
+      this.rect(bx, s.y + 6, 2, 5, 'c');
+      this.rect(bx + 1, s.y + 11, 1, 2, 'c');
+    }
   }
   drawBroom(b) {
     const g = this.g;
@@ -1232,8 +1496,10 @@ export class Game {
     g.fillStyle = PAL.c;
     g.fillRect(b.x + 1, 169, 9, 2);
     g.fillStyle = PAL.w;
+    g.fillRect(b.x + 1, 169, 9, 1);
     const wig = Math.floor(b.anim) % 2;
     for (let x = 0; x < 11; x += 2) g.fillRect(b.x + x - 1 + wig, 171, 1, 9);
+    this.dith(b.x + 5, 171, 6, 9, 'k');
   }
 
   // ======================================================================
@@ -1245,6 +1511,7 @@ export class Game {
     const L = this.level;
     const Lv = (this.love = { t: 0, won: false, wonT: 0 });
     Lv.ys = [180, 148, 116, 84, 52];
+    if (this.bg) for (const k of Object.keys(this.bg)) if (k.startsWith('love-')) delete this.bg[k];
     Lv.plats = [{ x1: 0, x2: W, y: 180 }];
     Lv.gaps = [0];
     let prev = -100;
@@ -1374,17 +1641,28 @@ export class Game {
       const s = this.spr.sheartE;
       g.drawImage(s.r, (i * 71 + 20) % 300, 20 + ((i * 41) % 150));
     }
-    for (const p of Lv.plats) {
-      if (p.y === 180) continue;
-      g.fillStyle = PAL.m;
-      g.fillRect(p.x1, p.y, p.x2 - p.x1, 3);
-      g.fillStyle = PAL.w;
-      for (let x = p.x1; x < p.x2; x += 6) g.fillRect(x, p.y + 1, 3, 1);
-    }
-    g.fillStyle = PAL.w;
-    g.fillRect(0, 180, W, 1);
-    g.fillStyle = PAL.m;
-    for (let y = 182; y < H; y += 2) for (let x = (y / 2) % 2 ? 0 : 2; x < W; x += 4) g.fillRect(x, y, 1, 1);
+    this.cached('love-' + Lv.gaps.join('-'), () => {
+      for (const p of Lv.plats) {
+        if (p.y === 180) continue;
+        // girders: lit top, brick front, shadow beneath
+        this.rect(p.x1, p.y, p.x2 - p.x1, 1, 'w');
+        this.rect(p.x1, p.y + 1, p.x2 - p.x1, 3, 'm');
+        for (let x = p.x1; x < p.x2; x += 6) this.rect(x, p.y + 2, 1, 2, 'k');
+        this.dith(p.x1, p.y + 4, p.x2 - p.x1, 2, 'k');
+        this.dith4(p.x1 + 2, p.y + 6, p.x2 - p.x1 - 2, 2, 'k');
+        // end caps show the thickness
+        this.rect(p.x2 - 1, p.y, 1, 4, 'c');
+        this.rect(p.x1, p.y, 1, 4, 'w');
+      }
+      this.rect(0, 180, W, 1, 'w');
+      this.dith(0, 181, W, 2, 'k');
+      const g2 = this.g;
+      g2.fillStyle = PAL.m;
+      for (let y = 183; y < H; y += 2) for (let x = (y / 2) % 2 ? 0 : 2; x < W; x += 4) g2.fillRect(x, y, 1, 1);
+    });
+    for (const r of Lv.rivals) this.dropShadow(r.x + 7, r.y + r.h, Lv.plats);
+    if (!this.cat.dead) this.dropShadow(this.cat.x + 7, this.cat.y + this.cat.h, Lv.plats);
+    this.dropShadow(Lv.mimi.x + 7, Lv.mimi.y + 10, Lv.plats);
     for (const r of Lv.rivals) {
       const f = this.spr.rivalAnim.walk[Math.floor(r.anim) % 4];
       g.drawImage(r.dir > 0 ? f.r : f.l, Math.round(r.x - 2), Math.round(r.y - 1));
@@ -1499,15 +1777,20 @@ export class Game {
     this.drawWindow({ x: 40, y: 116, w: 34, h: 22, open: 0 });
     this.drawWindow({ x: 143, y: 116, w: 34, h: 22, love: true });
     this.drawWindow({ x: 246, y: 116, w: 34, h: 22, open: 0 });
+    this.dith(0, 154, W, 6, 'k');
     for (let x = 0; x < W; x += 10) {
-      g.fillStyle = PAL.w;
-      g.fillRect(x, 162, 8, 26);
-      g.fillRect(x + 1, 161, 6, 1);
-      g.fillRect(x + 3, 160, 2, 1);
+      this.rect(x, 162, 6, 26, 'w');
+      this.rect(x + 6, 162, 1, 26, 'c');
+      this.dith(x + 7, 162, 1, 26, 'c');
+      this.rect(x + 1, 161, 5, 1, 'w');
+      this.rect(x + 3, 160, 2, 1, 'w');
     }
-    g.fillStyle = PAL.c;
-    g.fillRect(0, 170, W, 2);
-    g.fillRect(0, 188, W, 1);
+    this.rect(0, 170, W, 1, 'w');
+    this.rect(0, 171, W, 2, 'c');
+    this.dith(0, 173, W, 2, 'k');
+    this.rect(0, 188, W, 1, 'c');
+    this.dith(0, 189, W, 2, 'k');
+    this.dith(Math.round(this.demo.x) + 2, 161, 12, 1, 'k');
     const d = this.demo;
     const f = this.spr.tom.walk[Math.floor(this.titleT * 10) % 4];
     g.drawImage(d.dir > 0 ? f.r : f.l, Math.round(d.x), 150);

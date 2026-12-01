@@ -14,13 +14,13 @@ const CAT_TOP = [
   '.w..wwwwwwwmmmw.',
   '..wwwwwwwwwwwww.',
   '..wwwwwwwwwwwww.',
-  '..wwwwwwwwwwww..',
+  '..wswswswswsww..',
 ];
 const CAT = [
-  [...CAT_TOP, '..ww.w....ww.w..', '..ww.w....ww.w..'],
-  [...CAT_TOP, '..w...w....w..w.', '.w.....w..w....w'],
-  [...CAT_TOP, '...ww......ww...', '...ww......ww...'],
-  [...CAT_TOP, '.ww..........ww.', 'w..............w'],
+  [...CAT_TOP, '..ww.s....ww.s..', '..ww.s....ww.s..'],
+  [...CAT_TOP, '..w...s....w..s.', '.w.....s..w....s'],
+  [...CAT_TOP, '...ws......ws...', '...ws......ws...'],
+  [...CAT_TOP, '.ws..........ws.', 'w..............s'],
 ];
 // Tail swish variants for the walk cycle
 const TAIL_DOWN = [
@@ -31,14 +31,14 @@ const TAIL_DOWN = [
   '....wwwwwwwmmmw.',
   '.wwwwwwwwwwwwww.',
   'w.wwwwwwwwwwwww.',
-  'w.wwwwwwwwwwww..',
+  'w.wswswswswsww..',
 ];
 // Four-step walk: contact, stride, passing, opposite stride
 const WALK = [
-  [...CAT_TOP, '..ww.w....ww.w..', '.w...w...w....w.'],
-  [...CAT_TOP, '..w...w....w..w.', '.w.....w..w....w'],
-  [...TAIL_DOWN, '...ww......ww...', '...ww......ww...'],
-  [...TAIL_DOWN, '...w.w.....w.w..', '..w...w...w...w.'],
+  [...CAT_TOP, '..ww.s....ww.s..', '.w...s...w....s.'],
+  [...CAT_TOP, '..w...s....w..s.', '.w.....s..w....s'],
+  [...TAIL_DOWN, '...ws......ws...', '...ws......ws...'],
+  [...TAIL_DOWN, '...s.w.....s.w..', '..s...w...s...w.'],
 ];
 // Leap: front legs reaching forward, back legs pushing back
 const LEAP = [
@@ -49,8 +49,8 @@ const LEAP = [
   '..w..wwwwwwwmmmw',
   '...wwwwwwwwwwwww',
   '..wwwwwwwwwwwwwww',
-  '.wwwwwwwwwwwww..w',
-  'ww...........ww..',
+  '.wswswswswswsw..w',
+  'ws...........ws..',
 ];
 // Swim stroke: paddling legs
 const STROKE = [
@@ -61,15 +61,15 @@ const STROKE = [
   '..w..wwwwwwwmmmw',
   '...wwwwwwwwwwwww',
   '..wwwwwwwwwwwww.',
-  '..w.w.wwwwwwww.w.',
-  '.w...w.....w.w...',
+  '..w.s.wswswsww.s.',
+  '.w...s.....w.s...',
 ];
 // Straight-up jump: legs tucked in
-const TUCK = [...CAT_TOP.slice(0, 7), '..wwwwwwwwwwww..', '...ww.....ww....'];
+const TUCK = [...CAT_TOP.slice(0, 7), '..wswswswswsww..', '...ws.....ws....'];
 // Straight drop: legs splayed for landing
-const SPREAD = [...CAT_TOP, '..ww.ww...ww.ww.', '.w.....w.w.....w', 'w...............'];
+const SPREAD = [...CAT_TOP, '..ww.ss...ww.ss.', '.w.....s.w.....s', 'w...............'];
 // Landing squash
-const SQUASH = ['...........w..w.', 'w..........wwww.', 'w..........wcwc.', 'w...wwwwwwwwwmww', '.wwwwwwwwwwmmmw.', 'wwwwwwwwwwwwwww.', '.ww.ww....ww.ww.'];
+const SQUASH = ['...........w..w.', 'w..........wwww.', 'w..........wcwc.', 'w...wwwwwwwwwmww', '.wwwwwwwwwwmmmw.', 'wswswswswswswsw.', '.ww.ss....ww.ss.'];
 
 const DOG_TOP = [
   '................wwwww...',
@@ -80,11 +80,11 @@ const DOG_TOP = [
   '.wwwwwwwwwwwwwmmmmwwww..',
   '.wwwwwwwwwwwwwwwwwww....',
   '.wwwwwwwwwwwwwwwwwww....',
-  '..wwwwwwwwwwwwwwwwww....',
+  '..wswswswswswswswsww....',
 ];
 const DOG = [
-  [...DOG_TOP, '..ww..ww......ww..ww....', '..ww..ww......ww..ww....', '.www.www.....www.www....'],
-  [...DOG_TOP, '...ww..ww....ww..ww.....', '..ww....ww..ww....ww....', '.ww......ww.w......ww...'],
+  [...DOG_TOP, '..ww..ss......ww..ss....', '..ww..ss......ww..ss....', '.www.sss.....www.sss....'],
+  [...DOG_TOP, '...ww..ss....ww..ss.....', '..ww....ss..ww....ss....', '.ww......ss.w......ss...'],
 ];
 const DOG_SLEEP = [
   '...............wwwww..',
@@ -92,14 +92,14 @@ const DOG_SLEEP = [
   'w.............wkkwwwwk',
   'wwwwwwwwwwwwwwwwwwwwww',
   'wwwwwwwwwwwwwmmmwwwww.',
-  '.wwwwwwwwwwwwwwwwwww..',
+  '.wswswswswswswswsww..',
   'wwwww........wwwwwww..',
 ];
 const MOUSE = [
   ['....ww..', '.wwwwwkw', 'mwwwwwww', '..w..w..'],
   ['....ww..', '.wwwwwkw', 'mwwwwwww', '.w....w.'],
 ];
-const FISH = ['...mmm..', 'm.mmmmm.', 'mmmmmmkm', 'm.mmmmm.', '...mmm..'];
+const FISH = ['...www..', 'm.mmmmw.', 'mmmmmmkm', 'm.msmsm.', '...sss..'];
 const EEL = [
   ['...ww....ww..ww.', 'ww...wwww..wwwkw'],
   ['ww...wwww..wwww.', '..www....www..kw'],
@@ -110,8 +110,8 @@ const BIRD = [
 ];
 const SPIDER = ['m.m.m.m', '.mmmmm.', 'mmwmwmm', '.mmmmm.', 'm.m.m.m'];
 const VASE = [
-  '..cccc..', '...cc...', '..cccc..', '.cccccc.', 'cccmmccc', 'ccmmmmcc',
-  'cccmmccc', 'cccccccc', '.cccccc.', '.cccccc.', '..cccc..', '..wwww..',
+  '..cccc..', '...cc...', '..cccc..', '.cccccc.', 'wccmmcck', 'wcmmmmck',
+  'wccmmcck', 'wccccckk', '.wccckk.', '.wccckk.', '..cckk..', '..wwww..',
 ];
 const HEART = ['.mm.mm.', 'mmmmmmm', 'mmmmmmm', '.mmmmm.', '..mmm..', '...m...'];
 const SHEART = ['mm.mm', 'mmmmm', '.mmm.', '..m..'];
@@ -192,7 +192,7 @@ function buildOne(rows, swap = {}, outline = true, pal = PAL1) {
     for (let x = 0; x < w; x++) {
       const ch = at(x, y);
       if (ch === '.') continue;
-      g.fillStyle = pal[swap[ch] || ch];
+      g.fillStyle = pal[swap[ch] || (ch === 's' ? 'c' : ch)];
       g.fillRect(x + 1, y + 1, 1, 1);
     }
   return withFlip(cv);
@@ -215,10 +215,10 @@ export function buildSprites(pal = PAL1) {
   };
   return {
     tom: animSet({}),
-    rivalAnim: animSet({ w: 'c', c: 'k', m: 'm' }),
+    rivalAnim: animSet({ w: 'c', c: 'k', m: 'm', s: 'w' }),
     cat: CAT.map((f) => build(f)),
     mimi: CAT.map((f) => build(f, { w: 'm', m: 'w' })),
-    rival: CAT.map((f) => build(f, { w: 'c', c: 'k', m: 'm' })),
+    rival: CAT.map((f) => build(f, { w: 'c', c: 'k', m: 'm', s: 'w' })),
     dog: DOG.map((f) => build(f)),
     dogSleep: build(DOG_SLEEP),
     mouse: MOUSE.map((f) => build(f)),
