@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from 'react';
+import { Game } from './game/game.js';
+
+const KEYMAP = {
+  ArrowLeft: 'left', a: 'left', A: 'left',
+  ArrowRight: 'right', d: 'right', D: 'right',
+  ArrowUp: 'up', w: 'up', W: 'up',
+  ArrowDown: 'down', s: 'down', S: 'down',
+  ' ': 'jump', z: 'jump', Z: 'jump', x: 'jump', X: 'jump', Enter: 'jump',
+};
+
+function Pad({ k, label, className, game }) {
+  const down = (e) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    game.current?.press(k, true);
+  };
+  const up = (e) => {
+    e.preventDefault();
+    game.current?.press(k, false);
+  };
+  return (
+    <button
+      className={'pad ' + (className || '')}
+      onPointerDown={down}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onContextMenu={(e) => e.preventDefault()}
+      aria-label={k}
+    >
+      {label}
+    </button>
+  );
+}
+
+export default function App() {
+  const canvas = useRef(null);
+  const game = useRef(null);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(() => {
+    try {
+      return localStorage.getItem('alleytom-muted') === '1';
+    } catch (e) {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const g = new Game(canvas.current, { onPause: setPaused });
+    game.current = g;
+    window.__alleyTom = g;
+    g.setMuted(muted);
+    const kd = (e) => {
+      if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') return g.togglePause();
+      if (e.key === 'm' || e.key === 'M') return setMuted((m) => !m);
+      const k = KEYMAP[e.key];
+      if (k) {
+        e.preventDefault();
+        if (!e.repeat) g.press(k, true);
+      }
+    };
+    const ku = (e) => {
+      const k = KEYMAP[e.key];
+      if (k) g.press(k, false);
+    };
+    const vis = () => document.hidden && g.setPaused(true);
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+    document.addEventListener('visibilitychange', vis);
+    return () => {
+      g.destroy();
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+      document.removeEventListener('visibilitychange', vis);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    game.current?.setMuted(muted);
+    try {
+      localStorage.setItem('alleytom-muted', muted ? '1' : '0');
+    } catch (e) {
+      /* ignore */
+    }
+  }, [muted]);
+
+  return (
+    <div className="app">
+      <div className="topbar">
+        <span className="logo">ALLEY TOM</span>
+        <div>
+          <button className="small" onClick={() => game.current?.togglePause()}>{paused ? 'RESUME' : 'PAUSE'}</button>
+          <button className="small" onClick={() => setMuted((m) => !m)}>{muted ? 'SOUND OFF' : 'SOUND ON'}</button>
+        </div>
+      </div>
+      <div className="stage">
+        <div className="controls left">
+          <div className="dpad">
+            <Pad k="up" label="▲" className="up" game={game} />
+            <Pad k="left" label="◀" className="lt" game={game} />
+            <Pad k="right" label="▶" className="rt" game={game} />
+            <Pad k="down" label="▼" className="dn" game={game} />
+          </div>
+        </div>
+        <div className="screen">
+          <canvas
+            ref={canvas}
+            onPointerDown={() => game.current?.tap()}
+          />
+        </div>
+        <div className="controls right">
+          <Pad k="jump" label="JUMP" className="jump" game={game} />
+        </div>
+      </div>
+    </div>
+  );
+}
