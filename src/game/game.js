@@ -1,5 +1,5 @@
 import { FONT } from './font.js';
-import { PAL, buildSprites } from './sprites.js';
+import { PAL, PAL0, PAL1, buildSprites } from './sprites.js';
 import { Sound } from './sound.js';
 
 export const W = 320;
@@ -21,6 +21,8 @@ const ROOM_NAMES = {
   kennel: 'THE KENNEL',
   aquarium: 'THE AQUARIUM',
 };
+// Like the original, some rooms switch the CGA card to the red/green/yellow palette
+const ROOM_PALETTE = { pantry: 0, aviary: 0, kennel: 0, library: 1, aquarium: 1 };
 const ROOM_HINT = {
   pantry: 'CATCH THE MICE!',
   aviary: 'KNOCK THE CAGE DOWN!',
@@ -40,7 +42,8 @@ export class Game {
     canvas.height = H;
     this.g = canvas.getContext('2d');
     this.g.imageSmoothingEnabled = false;
-    this.spr = buildSprites();
+    this.sprSets = [buildSprites(PAL0), buildSprites(PAL1)];
+    this.setPalette(1);
     this.snd = new Sound();
     this.hooks = hooks;
     this.input = { left: false, right: false, up: false, down: false, jump: false };
@@ -65,6 +68,12 @@ export class Game {
     this.running = true;
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
+  }
+
+  setPalette(n) {
+    Object.assign(PAL, n === 0 ? PAL0 : PAL1);
+    this.spr = this.sprSets[n === 0 ? 0 : 1];
+    this.palette = n;
   }
 
   destroy() {
@@ -108,6 +117,7 @@ export class Game {
   // ---------- game flow ----------
   toTitle() {
     this.scene = 'title';
+    this.setPalette(1);
     this.titleT = 0;
     this.demo = { x: 20, dir: 1 };
     this.snd.playSong('title');
@@ -159,6 +169,7 @@ export class Game {
       this.lives--;
       if (this.lives <= 0) {
         this.scene = 'gameover';
+        this.setPalette(1);
         this.msgT = 1.5;
         try {
           localStorage.setItem('alleytom-hi', String(this.hi));
@@ -301,6 +312,7 @@ export class Game {
   // ======================================================================
   enterAlley(msg) {
     this.scene = 'alley';
+    this.setPalette(1);
     const A = (this.alley = {});
     A.plats = [
       { x1: 0, x2: W, y: 188 },
@@ -530,6 +542,7 @@ export class Game {
   // ======================================================================
   enterRoom(type) {
     this.scene = 'room';
+    this.setPalette(ROOM_PALETTE[type]);
     const L = this.level;
     const R = (this.room = { type, t: 0, done: false, doneT: 0, swept: 0, broom: null, broomT: Math.max(3.5, 7.5 - L * 0.5) });
     R.plats = [{ x1: 0, x2: W, y: 180 }];
@@ -1193,6 +1206,7 @@ export class Game {
   // ======================================================================
   enterLove() {
     this.scene = 'love';
+    this.setPalette(1);
     const L = this.level;
     const Lv = (this.love = { t: 0, won: false, wonT: 0 });
     Lv.ys = [180, 148, 116, 84, 52];

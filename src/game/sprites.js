@@ -1,5 +1,9 @@
 // CGA palette 1, high intensity: black / cyan / magenta / white
-export const PAL = { k: '#000000', c: '#55ffff', m: '#ff55ff', w: '#ffffff' };
+export const PAL1 = { k: '#000000', c: '#55ffff', m: '#ff55ff', w: '#ffffff' };
+// CGA palette 0, high intensity: black / green / red / yellow
+export const PAL0 = { k: '#000000', c: '#55ff55', m: '#ff5555', w: '#ffff55' };
+// Live palette used by the renderer; swapped per scene
+export const PAL = { ...PAL1 };
 
 // ---- Tom: an original white tomcat with a magenta collar (faces right) ----
 const CAT_TOP = [
@@ -78,7 +82,7 @@ const SHOE = ['ww.....', 'ww.....', 'wwwwww.', 'wwwwwww'];
 const BOTTLE = ['.c.', '.c.', 'ccc', 'ccc', 'ccc', 'ccc', 'ccc', 'ccc'];
 const FISHBONE = ['w.w.w.w..', 'wwwwwwwww', 'w.w.w.w..'];
 
-function build(rows, swap = {}, outline = true) {
+function buildOne(rows, swap = {}, outline = true, pal = PAL1) {
   const h = rows.length;
   const w = Math.max(...rows.map((r) => r.length));
   const at = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : rows[y][x] || '.');
@@ -97,7 +101,7 @@ function build(rows, swap = {}, outline = true) {
     for (let x = 0; x < w; x++) {
       const ch = at(x, y);
       if (ch === '.') continue;
-      g.fillStyle = PAL[swap[ch] || ch];
+      g.fillStyle = pal[swap[ch] || ch];
       g.fillRect(x + 1, y + 1, 1, 1);
     }
   const fl = document.createElement('canvas');
@@ -109,7 +113,8 @@ function build(rows, swap = {}, outline = true) {
   return { r: cv, l: fl, w: cv.width, h: cv.height };
 }
 
-export function buildSprites() {
+export function buildSprites(pal = PAL1) {
+  const build = (rows, swap = {}, outline = true) => buildOne(rows, swap, outline, pal);
   return {
     cat: CAT.map((f) => build(f)),
     mimi: CAT.map((f) => build(f, { w: 'm', m: 'w' })),
