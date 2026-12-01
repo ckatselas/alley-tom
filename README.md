@@ -6,7 +6,7 @@ Tom, the cat in this game, and all the music are original. Only the gameplay ide
 
 ## How to play
 - **The Alley** – Climb from the bins to the fence and up the clotheslines. Jump into an open window to enter a room. Watch out for the bulldog and for junk thrown from the windows. Catch mice on the lines for points.
-- **The Rooms** – Each cleared room earns a heart. Stay off the floor too long and the broom sweeps you out.
+- **The Rooms** – Each cleared room earns a heart. Walking on the floor leaves footprints: the broom comes to sweep them up, then chases Tom out of the room.
   - *Pantry* – catch the mice that pop out of the giant cheese.
   - *Aviary* – push the birdcage off the table, then catch the bird.
   - *Library* – push the vases off the shelves while dodging the spiders.

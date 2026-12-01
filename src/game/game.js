@@ -544,7 +544,7 @@ export class Game {
     this.scene = 'room';
     this.setPalette(ROOM_PALETTE[type]);
     const L = this.level;
-    const R = (this.room = { type, t: 0, done: false, doneT: 0, swept: 0, broom: null, broomT: Math.max(3.5, 7.5 - L * 0.5) });
+    const R = (this.room = { type, t: 0, done: false, doneT: 0, swept: 0, broom: null, broomT: Math.max(1, 2.6 - L * 0.25), prints: [], lastPrint: null });
     R.plats = [{ x1: 0, x2: W, y: 180 }];
     this.fx = [];
     this.parts = [];
@@ -853,22 +853,47 @@ export class Game {
       default:
     }
 
-    // the housekeeping broom
-    if (!(R.type === 'aquarium' && c.swim)) {
+    // Tom leaves footprints on the floor; the broom comes to clean them
+    const onFloor = c.onGround && c.y + c.h >= 179 && !c.swim;
+    if (onFloor && c.vx !== 0) {
+      const px = Math.round(cx);
+      if (R.lastPrint === null || Math.abs(px - R.lastPrint) >= 7) {
+        R.lastPrint = px;
+        R.prints.push({ x: px, face: c.face, alt: R.prints.length % 2 });
+        if (R.prints.length > 70) R.prints.shift();
+      }
+    } else if (!onFloor) R.lastPrint = null;
+
+    if (!R.broom && R.prints.length) {
       R.broomT -= dt;
-      if (!R.broom && R.broomT <= 0) {
-        R.broom = { x: cx > W / 2 ? 12 : W - 22, dir: 1, w: 10, anim: 0 };
+      if (R.broomT <= 0) {
+        const first = R.prints[0].x;
+        R.broom = { x: first > W / 2 ? W - 22 : 12, dir: 1, w: 10, anim: 0 };
         this.snd.sfx('broom');
       }
     }
     if (R.broom) {
       const b = R.broom;
       const bc = b.x + b.w / 2;
-      b.dir = Math.sign(cx - bc) || b.dir;
-      b.x += b.dir * (42 + L * 8) * dt;
+      let target = cx;
+      let spd = 42 + L * 8;
+      if (R.prints.length) {
+        // sweep the nearest footprint first
+        let best = R.prints[0];
+        for (const p of R.prints) if (Math.abs(p.x - bc) < Math.abs(best.x - bc)) best = p;
+        target = best.x;
+        spd = 60 + L * 8;
+        if (Math.abs(best.x - bc) < 3) {
+          R.prints.splice(R.prints.indexOf(best), 1);
+          if (Math.random() < 0.5) this.snd.sfx('tick');
+        }
+      }
+      if (Math.abs(target - bc) > 1) {
+        b.dir = Math.sign(target - bc);
+        b.x += b.dir * Math.min(spd * dt, Math.abs(target - bc));
+      }
       b.x = Math.max(10, Math.min(W - 20, b.x));
       b.anim += dt * 8;
-      const onFloor = c.y + c.h >= 178 && !c.swim;
       if (onFloor && c.inv <= 0 && Math.abs(cx - (b.x + b.w / 2)) < 10) {
         R.swept = 0.9;
         this.snd.sfx('swept');
@@ -1098,6 +1123,14 @@ export class Game {
       default:
     }
     // broom
+    // footprints
+    g.fillStyle = PAL.w;
+    for (const p of R.prints) {
+      const y = 182 + (p.alt ? 2 : 0);
+      g.fillRect(p.x - 1, y, 2, 1);
+      g.fillRect(p.x - 1 + p.face * 2, y - 1, 1, 1);
+      g.fillRect(p.x - 1 + p.face * 2, y + 1, 1, 1);
+    }
     if (R.broom) this.drawBroom(R.broom);
     for (const p of this.parts) {
       g.fillStyle = PAL[p.col];
