@@ -98,15 +98,28 @@ body {
 
 /* Landscape phones / desktops: controls either side of the screen */
 @media (orientation: landscape) {
+  :root { --pad: clamp(40px, 16vh, 88px); }
   .stage {
-    grid-template-columns: auto 1fr auto;
-    grid-template-rows: 1fr;
+    /* equal side columns keep the game screen dead centre */
+    --side: calc(var(--pad) * 3 + 14px);
+    grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
+    grid-template-rows: minmax(0, 1fr);
     grid-template-areas: 'left screen right';
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: 100%;
   }
-  :root { --pad: clamp(48px, 18vh, 96px); }
+  .screen { min-width: 0; height: 100%; padding: 0 4px; }
+  /* canvas fills whatever width is left, but never taller than the screen */
   .screen canvas {
-    width: min(calc(100vw - var(--pad) * 4.8 - 60px), calc((100dvh - 16px) * 4 / 3), 1280px);
+    width: min(100%, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px) * 4 / 3), 1280px);
   }
+  .controls { padding: 4px; }
+  .controls.right { gap: 10px; }
+  .utils { flex-direction: row; gap: 6px; }
+  .util { min-width: 0; width: calc(var(--pad) * 0.8); height: 26px; padding: 0 2px; font-size: 11px; }
+  .util small { display: none; }
 }
 @media (orientation: landscape) and (min-width: 1000px) and (hover: hover) {
   /* keyboard users: hide the touch pads (P pauses, M mutes) */
