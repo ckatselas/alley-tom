@@ -1,5 +1,7 @@
 # Alley Tom
 
+**Play:** https://ckatselas.github.io/alley-tom/
+
 A React tribute to the 1984 PC game *Alley Cat*: 4-colour CGA graphics and one-voice PC-speaker music, playable with keys or touch (iPhone friendly).
 
 Tom, the cat in this game, and all the music are original. Only the gameplay ideas come from the classic.
