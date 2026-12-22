@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Game } from './game/game.js';
+import { onAudioGesture } from './game/silentSwitch.js';
 
 const KEYMAP = {
   ArrowLeft: 'left', a: 'left', A: 'left',
@@ -67,8 +68,11 @@ export default function App() {
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
     document.addEventListener('visibilitychange', vis);
+    // pausing suspends the audio, so don't let the same tap start it again
+    const offGesture = onAudioGesture(() => !g.paused && g.snd.init());
     return () => {
       g.destroy();
+      offGesture();
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
       document.removeEventListener('visibilitychange', vis);

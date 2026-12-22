@@ -1,4 +1,6 @@
 // One-voice square-wave "PC speaker" sound. All tunes are original compositions.
+import { playThroughSilentSwitch, setSoundWanted } from './silentSwitch.js';
+
 const SEMI = { C: 0, 'C#': 1, DB: 1, D: 2, 'D#': 3, EB: 3, E: 4, F: 5, 'F#': 6, GB: 6, G: 7, 'G#': 8, AB: 8, A: 9, 'A#': 10, BB: 10, B: 11 };
 
 function hz(n) {
@@ -61,6 +63,7 @@ export class Sound {
     this.pending = null;
   }
   init() {
+    playThroughSilentSwitch();
     try {
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -79,13 +82,14 @@ export class Sound {
           this.playSong(p);
         }
       }
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     } catch (e) {
       /* audio unavailable */
     }
   }
   setMuted(m) {
     this.muted = m;
+    setSoundWanted(!m);
     if (this.master) this.master.gain.value = m ? 0 : 0.11;
   }
   beep(f, t, d, dest, vol = 1) {
